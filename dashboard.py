@@ -15,14 +15,29 @@ import streamlit as st
 
 load_dotenv()
 
-DEFAULT_API_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-
 st.set_page_config(
     page_title="HookGuard | Webhook Validation Console",
     page_icon="🛡️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def resolve_default_api_url() -> str:
+    """Resolve API_BASE_URL from environment variables or Streamlit Cloud secrets."""
+    env_url = os.getenv("API_BASE_URL")
+    if env_url:
+        return env_url.rstrip("/")
+    try:
+        secret_url = st.secrets.get("API_BASE_URL")
+        if secret_url:
+            return str(secret_url).rstrip("/")
+    except Exception:
+        pass
+    return "http://127.0.0.1:8000"
+
+
+DEFAULT_API_URL = resolve_default_api_url()
 
 
 # ---------------------------------------------------------------------------
@@ -217,12 +232,17 @@ def make_malformed_json_sample() -> str:
 # ---------------------------------------------------------------------------
 # API Client Helpers
 # ---------------------------------------------------------------------------
-def fetch_json(url: str, timeout: float = 5.0) -> tuple[dict[str, Any] | None, str | None]:
+def fetch_json(url: str, timeout: float = 30.0) -> tuple[dict[str, Any] | None, str | None]:
     """Perform a GET request and return `(data, error_message)`."""
     try:
         response = requests.get(url, timeout=timeout)
         response.raise_for_status()
         return response.json(), None
+    except requests.exceptions.Timeout:
+        return None, (
+            f"Timed out waiting for `{url}`. If hosted on Render's free tier, "
+            "the backend may be waking from sleep—click Sync Now in a few seconds."
+        )
     except requests.exceptions.ConnectionError:
         return None, f"Cannot connect to FastAPI backend at `{url}`."
     except requests.exceptions.RequestException as exc:
@@ -237,7 +257,7 @@ def post_webhook(api_base_url: str, raw_body: str) -> dict[str, Any]:
             f"{api_base_url}/webhooks/ingest",
             data=raw_body.encode("utf-8"),
             headers={"Content-Type": "application/json"},
-            timeout=5.0,
+            timeout=30.0,
         )
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         try:

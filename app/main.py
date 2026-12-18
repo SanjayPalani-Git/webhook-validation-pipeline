@@ -51,6 +51,16 @@ def create_app(db_path: Path = DATABASE_PATH) -> FastAPI:
     # Also initialize eagerly so direct TestClient usage without context manager works smoothly
     init_db(db_path)
 
+    @fastapi_app.get("/", tags=["Health"])
+    def root() -> dict[str, str]:
+        """Provide service metadata and links to health and interactive API docs."""
+        return {
+            "service": APP_NAME,
+            "status": "running",
+            "health": "/health",
+            "docs": "/docs",
+        }
+
     @fastapi_app.get("/health", response_model=HealthResponse, tags=["Health"])
     def health_check(request: Request) -> HealthResponse:
         """Verify the API and SQLite database are reachable and return current counts."""

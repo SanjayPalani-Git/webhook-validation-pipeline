@@ -108,3 +108,19 @@ python tests/sample_requests.py
   }
 }
 ```
+
+## Free Cloud Deployment (Render + Streamlit Community Cloud)
+
+1. **Deploy FastAPI Backend on Render**:
+   - Create a **New Web Service** (or **New Blueprint** using `render.yaml`) connected to this GitHub repository (`main` branch).
+   - Build Command: `pip install -r requirements-api.txt`
+   - Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Health Check Path: `/health`
+   - Note: Render's free tier uses ephemeral storage, so SQLite data resets when the service sleeps or redeploys.
+2. **Deploy Streamlit Console on Streamlit Community Cloud**:
+   - Create a new app pointing to `dashboard.py` on branch `main`.
+   - Under **Advanced settings → Secrets**, add:
+     ```toml
+     API_BASE_URL = "https://your-render-service.onrender.com"
+     ```
+
