@@ -1,0 +1,116 @@
+name: Progressive 3-Day Push
+
+on:
+  schedule:
+    # Runs daily at 04:30 UTC (10:00 AM IST)
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+    inputs:
+      day_override:
+        description: "Optional day number (1-3) to push instead of next_day in progress.json"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  progressive-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main branch with full history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch staging branch (full-project)
+        run: git fetch origin full-project
+
+      - name: Apply next day's files from full-project
+        id: apply_day
+        env:
+          DAY_OVERRIDE: ${{ inputs.day_override }}
+        run: |
+          python3 - <<'EOF'
+          from datetime import datetime, timezone
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          progress_path = Path(".github/progress.json")
+          state = json.loads(progress_path.read_text(encoding="utf-8"))
+
+          max_days = int(state.get("max_days", 3))
+          override = os.getenv("DAY_OVERRIDE", "").strip()
+
+          if override:
+              day = int(override)
+              if day < 1 or day > max_days:
+                  raise ValueError(f"day_override must be between 1 and {max_days}, got {day}")
+          else:
+              if state.get("completed", False):
+                  print("All 3 days are already completed. Skipping.")
+                  Path(os.environ["GITHUB_OUTPUT"]).write_text("should_push=false\n", encoding="utf-8")
+                  sys.exit(0)
+              day = int(state.get("next_day", 1))
+
+          if day > max_days:
+              state["completed"] = True
+              progress_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+              print(f"Day {day} exceeds max_days ({max_days}). Marking completed.")
+              Path(os.environ["GITHUB_OUTPUT"]).write_text("should_push=false\n", encoding="utf-8")
+              sys.exit(0)
+
+          day_info = state["days"][str(day)]
+          files = day_info["files"]
+          commit_message = day_info["commit_message"]
+          source_ref = f"origin/{state.get('source_branch', 'full-project')}"
+
+          print(f"Applying Day {day}: {commit_message}")
+          print(f"Files: {files}")
+
+          # Copy only this day's planned files from full-project into main
+          subprocess.run(["git", "checkout", source_ref, "--", *files], check=True)
+
+          # Advance state cleanly
+          history = state.get("history", [])
+          history = [entry for entry in history if entry.get("day") != day]
+          history.append(
+              {
+                  "day": day,
+                  "commit_message": commit_message,
+                  "files": files,
+                  "pushed_at_utc": datetime.now(timezone.utc).isoformat(),
+              }
+          )
+          state["history"] = history
+          state["next_day"] = day + 1
+          state["completed"] = day >= max_days
+
+          progress_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("should_push=true\n")
+              out.write(f"day={day}\n")
+              out.write(f"commit_message={commit_message}\n")
+          EOF
+
+      - name: Commit, tag, and push to main
+        if: steps.apply_day.outputs.should_push == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No file changes to commit."
+            exit 0
+          fi
+          git commit -m "${{ steps.apply_day.outputs.commit_message }}"
+          git tag -f "day-${{ steps.apply_day.outputs.day }}"
+          git push origin main
+          git push origin "day-${{ steps.apply_day.outputs.day }}" --force

@@ -1,0 +1,40 @@
+{
+  "next_day": 1,
+  "max_days": 3,
+  "completed": false,
+  "source_branch": "full-project",
+  "target_branch": "main",
+  "history": [],
+  "days": {
+    "1": {
+      "commit_message": "Day 1: Project setup, folder structure, README, and core config foundation",
+      "files": [
+        ".env.example",
+        "requirements.txt",
+        "data/.gitkeep",
+        "README.md",
+        "SPLIT_PLAN.md",
+        "app/__init__.py",
+        "app/config.py"
+      ]
+    },
+    "2": {
+      "commit_message": "Day 2: Pydantic validation pipeline, SQLite storage, and FastAPI endpoints",
+      "files": [
+        "app/schemas.py",
+        "app/database.py",
+        "app/main.py"
+      ]
+    },
+    "3": {
+      "commit_message": "Day 3: HookGuard Streamlit UI, pytest suite, sample script, and sync helper",
+      "files": [
+        "dashboard.py",
+        "tests/__init__.py",
+        "tests/test_webhooks.py",
+        "tests/sample_requests.py",
+        "scripts/sync_main.ps1"
+      ]
+    }
+  }
+}
